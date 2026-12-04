@@ -1,120 +1,296 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>COVID-19 Early Outbreak Dashboard</title>
+
+<link rel="stylesheet" href="css/style.css">
+
+
+
+  <!-- Chart.js library -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
-  <style>
-    body { font-family: system-ui, sans-serif; max-width: 900px; margin: 0 auto; padding: 16px; }
-    .cards { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 16px; }
-    .card { border: 1px solid #ccc; border-radius: 6px; padding: 12px 16px; min-width: 150px; }
-    .card span { display: block; color: #555; font-size: 0.85rem; }
-    .card strong { font-size: 1.6rem; }
-    .chart-box { position: relative; height: 340px; margin-top: 24px; }
-  </style>
+
+ 
 </head>
+
 <body>
+
   <h1>COVID-19 Early Outbreak Dashboard</h1>
 
-  <label>Country
+  <!-- Country selector -->
+  <label>
+    Country
     <select id="country"></select>
   </label>
 
+  <!-- Metric cards -->
   <div class="cards">
-    <div class="card"><span>Confirmed</span><strong id="confirmed">-</strong></div>
-    <div class="card"><span>Deaths</span><strong id="deaths">-</strong></div>
-    <div class="card"><span>Recovered</span><strong id="recovered">-</strong></div>
-    <div class="card"><span>Active</span><strong id="active">-</strong></div>
+    <div class="card">
+      <span>Confirmed</span>
+      <strong id="confirmed">-</strong>
+    </div>
+
+    <div class="card">
+      <span>Deaths</span>
+      <strong id="deaths">-</strong>
+    </div>
+
+    <div class="card">
+      <span>Recovered</span>
+      <strong id="recovered">-</strong>
+    </div>
+
+    <div class="card">
+      <span>Active</span>
+      <strong id="active">-</strong>
+    </div>
   </div>
+
   <p id="asOf"></p>
 
+  <!-- Cumulative line chart -->
   <h2>Cumulative totals</h2>
-  <div class="chart-box"><canvas id="lineChart"></canvas></div>
+  <div class="chart-box">
+    <canvas id="lineChart"></canvas>
+  </div>
+
+  <!-- Daily new cases bar chart -->
+  <h2>New Cases Between Reporting Dates</h2>
+  <div class="chart-box">
+    <canvas id="dailyCasesChart"></canvas>
+  </div>
 
   <script>
     let countries = [];
     let lineChart = null;
+    let dailyCasesChart = null;
 
-    // Every date from 1 Feb to 31 Mar 2020, used as the chart's x-axis
+    // Create dates from 1 February to 31 March 2020
     function allDates() {
       const dates = [];
-      for (let t = Date.UTC(2020, 1, 1); t <= Date.UTC(2020, 2, 31); t += 86400000) {
+
+      for (
+        let t = Date.UTC(2020, 1, 1);
+        t <= Date.UTC(2020, 2, 31);
+        t += 86400000
+      ) {
         dates.push(new Date(t).toISOString().slice(0, 10));
       }
+
       return dates;
     }
 
+    // Load COVID-19 JSON data
     async function loadData() {
       try {
         const response = await fetch("covid-19.json");
-        if (!response.ok) throw new Error("HTTP " + response.status);
+
+        if (!response.ok) {
+          throw new Error("HTTP " + response.status);
+        }
+
         const json = await response.json();
+
         countries = json.countries;
 
+        console.log("COVID-19 Data:", countries);
+
+        // Populate country dropdown
         const select = document.getElementById("country");
-        countries.forEach((c, index) => {
+
+        countries.forEach((country, index) => {
           const option = document.createElement("option");
+
           option.value = index;
-          option.textContent = c.country;
+          option.textContent = country.country;
+
           select.appendChild(option);
         });
 
+        // Update dashboard when country changes
         select.addEventListener("change", update);
+
         update();
+
       } catch (error) {
         console.error("Could not load data:", error);
       }
     }
 
+    // Update all dashboard sections
     function update() {
-      const country = countries[document.getElementById("country").value];
+      const country =
+        countries[document.getElementById("country").value];
+
       updateCards(country);
       drawLineChart(country);
+      drawDailyCasesChart(country);
     }
 
+    // Update four metric cards
     function updateCards(country) {
       const latest = country.data[country.data.length - 1];
-      const active = latest.confirmed - latest.deaths - latest.recovered;
-      document.getElementById("confirmed").textContent = latest.confirmed.toLocaleString();
-      document.getElementById("deaths").textContent = latest.deaths.toLocaleString();
-      document.getElementById("recovered").textContent = latest.recovered.toLocaleString();
-      document.getElementById("active").textContent = active.toLocaleString();
-      document.getElementById("asOf").textContent = "Figures as of " + latest.date;
+
+      const active =
+        latest.confirmed - latest.deaths - latest.recovered;
+
+      document.getElementById("confirmed").textContent =
+        latest.confirmed.toLocaleString();
+
+      document.getElementById("deaths").textContent =
+        latest.deaths.toLocaleString();
+
+      document.getElementById("recovered").textContent =
+        latest.recovered.toLocaleString();
+
+      document.getElementById("active").textContent =
+        active.toLocaleString();
+
+      document.getElementById("asOf").textContent =
+        "Figures as of " + latest.date;
     }
 
+    // Draw cumulative line chart
     function drawLineChart(country) {
       const labels = allDates();
 
-      // Turn the country's rows into {date: row} so we can look up each date
       const byDate = {};
-      country.data.forEach(row => byDate[row.date] = row);
 
-      // For each date on the axis: the value if we have a row, otherwise null (a gap)
-      const series = key => labels.map(d => byDate[d] ? byDate[d][key] : null);
-
-      // Destroy the old chart before drawing a new one
-      if (lineChart) lineChart.destroy();
-
-      lineChart = new Chart(document.getElementById("lineChart"), {
-        type: "line",
-        data: {
-          labels: labels,
-          datasets: [
-            { label: "Confirmed", data: series("confirmed"), borderColor: "#1f4e79", backgroundColor: "#1f4e79" },
-            { label: "Deaths",    data: series("deaths"),    borderColor: "#7a1f3d", backgroundColor: "#7a1f3d" },
-            { label: "Recovered", data: series("recovered"), borderColor: "#2e7d5b", backgroundColor: "#2e7d5b" }
-          ]
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          spanGaps: true,   // join the dots across dates with no report
-          scales: { y: { beginAtZero: true } }
-        }
+      country.data.forEach(row => {
+        byDate[row.date] = row;
       });
+
+      const series = key =>
+        labels.map(date =>
+          byDate[date] ? byDate[date][key] : null
+        );
+
+      if (lineChart) {
+        lineChart.destroy();
+      }
+
+      lineChart = new Chart(
+        document.getElementById("lineChart"),
+        {
+          type: "line",
+
+          data: {
+            labels: labels,
+
+            datasets: [
+              {
+                label: "Confirmed",
+                data: series("confirmed"),
+                borderColor: "#1f4e79",
+                backgroundColor: "#1f4e79",
+                tension: 0.2
+              },
+              {
+                label: "Deaths",
+                data: series("deaths"),
+                borderColor: "#7a1f3d",
+                backgroundColor: "#7a1f3d",
+                tension: 0.2
+              },
+              {
+                label: "Recovered",
+                data: series("recovered"),
+                borderColor: "#2e7d5b",
+                backgroundColor: "#2e7d5b",
+                tension: 0.2
+              }
+            ]
+          },
+
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            spanGaps: true,
+
+            scales: {
+              y: {
+                beginAtZero: true
+              }
+            }
+          }
+        }
+      );
     }
 
+    // Draw daily new cases bar chart
+    function drawDailyCasesChart(country) {
+      const dates = [];
+      const newCases = [];
+
+      for (let i = 1; i < country.data.length; i++) {
+        const current = country.data[i];
+        const previous = country.data[i - 1];
+
+        dates.push(current.date);
+
+        const difference =
+          current.confirmed - previous.confirmed;
+
+        newCases.push(difference);
+      }
+
+      console.log("New cases for " + country.country + ":", newCases);
+
+      if (dailyCasesChart) {
+        dailyCasesChart.destroy();
+      }
+
+      dailyCasesChart = new Chart(
+        document.getElementById("dailyCasesChart"),
+        {
+          type: "bar",
+
+          data: {
+            labels: dates,
+
+            datasets: [
+              {
+                label: "Increase in confirmed cases",
+                data: newCases,
+                backgroundColor: "#6B7045",
+                borderColor: "#1f4e79",
+                borderWidth: 1
+              }
+            ]
+          },
+
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+
+            scales: {
+              y: {
+                beginAtZero: true,
+                title: {
+                  display: true,
+                  text: "New confirmed cases"
+                }
+              },
+
+              x: {
+                title: {
+                  display: true,
+                  text: "Reporting date"
+                }
+              }
+            }
+          }
+        }
+      );
+    }
+
+    // Start application
     loadData();
+
   </script>
+
 </body>
 </html>
