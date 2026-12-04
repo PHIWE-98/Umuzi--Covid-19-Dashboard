@@ -4,16 +4,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+
   <title>COVID-19 Early Outbreak Dashboard</title>
 
-<link rel="stylesheet" href="css/style.css">
-
-
+  <link rel="stylesheet" href="css/style.css">
 
   <!-- Chart.js library -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
-
- 
 </head>
 
 <body>
@@ -28,6 +25,7 @@
 
   <!-- Metric cards -->
   <div class="cards">
+
     <div class="card">
       <span>Confirmed</span>
       <strong id="confirmed">-</strong>
@@ -47,26 +45,60 @@
       <span>Active</span>
       <strong id="active">-</strong>
     </div>
+
   </div>
 
   <p id="asOf"></p>
 
   <!-- Cumulative line chart -->
   <h2>Cumulative totals</h2>
+
   <div class="chart-box">
     <canvas id="lineChart"></canvas>
   </div>
 
   <!-- Daily new cases bar chart -->
   <h2>New Cases Between Reporting Dates</h2>
+
   <div class="chart-box">
     <canvas id="dailyCasesChart"></canvas>
   </div>
 
+  <!-- Date range filter at the bottom -->
+  <div class="date-filter">
+
+    <h2>Filter by Date Range</h2>
+
+    <label>
+      Start Date
+      <input type="date" id="startDate" value="2020-02-01">
+    </label>
+
+    <label>
+      End Date
+      <input type="date" id="endDate" value="2020-03-31">
+    </label>
+
+    <button id="filterBtn">Apply Filter</button>
+    <button id="resetBtn">Reset</button>
+
+    <p id="filterMessage"></p>
+
+  </div>
+
   <script>
+
     let countries = [];
     let lineChart = null;
     let dailyCasesChart = null;
+
+    // Default date range
+    const defaultStartDate = "2020-02-01";
+    const defaultEndDate = "2020-03-31";
+
+    // Current selected date range
+    let selectedStartDate = defaultStartDate;
+    let selectedEndDate = defaultEndDate;
 
     // Create dates from 1 February to 31 March 2020
     function allDates() {
@@ -113,6 +145,14 @@
         // Update dashboard when country changes
         select.addEventListener("change", update);
 
+        // Apply date filter
+        document.getElementById("filterBtn")
+          .addEventListener("click", applyDateFilter);
+
+        // Reset date filter
+        document.getElementById("resetBtn")
+          .addEventListener("click", resetDateFilter);
+
         update();
 
       } catch (error) {
@@ -120,22 +160,102 @@
       }
     }
 
+    // Apply selected date range
+    function applyDateFilter() {
+      const startDate =
+        document.getElementById("startDate").value;
+
+      const endDate =
+        document.getElementById("endDate").value;
+
+      const message =
+        document.getElementById("filterMessage");
+
+      if (!startDate || !endDate) {
+        message.textContent = "Please select both dates.";
+        return;
+      }
+
+      if (startDate > endDate) {
+        message.textContent =
+          "Start date cannot be after end date.";
+        return;
+      }
+
+      selectedStartDate = startDate;
+      selectedEndDate = endDate;
+
+      message.textContent =
+        "Showing data from " + startDate + " to " + endDate;
+
+      update();
+    }
+
+    // Reset date range to full timeline
+    function resetDateFilter() {
+      selectedStartDate = defaultStartDate;
+      selectedEndDate = defaultEndDate;
+
+      document.getElementById("startDate").value =
+        defaultStartDate;
+
+      document.getElementById("endDate").value =
+        defaultEndDate;
+
+      document.getElementById("filterMessage").textContent =
+        "Showing the full timeline.";
+
+      update();
+    }
+
+    // Get data within selected date range
+    function getFilteredData(country) {
+      return country.data.filter(row =>
+        row.date >= selectedStartDate &&
+        row.date <= selectedEndDate
+      );
+    }
+
     // Update all dashboard sections
     function update() {
       const country =
         countries[document.getElementById("country").value];
 
-      updateCards(country);
-      drawLineChart(country);
-      drawDailyCasesChart(country);
+      if (!country) {
+        return;
+      }
+
+      const filteredData = getFilteredData(country);
+
+      if (filteredData.length === 0) {
+        document.getElementById("confirmed").textContent = "-";
+        document.getElementById("deaths").textContent = "-";
+        document.getElementById("recovered").textContent = "-";
+        document.getElementById("active").textContent = "-";
+
+        document.getElementById("asOf").textContent =
+          "No data available for the selected date range.";
+
+        drawLineChart(country, filteredData);
+        drawDailyCasesChart(country, filteredData);
+
+        return;
+      }
+
+      updateCards(filteredData);
+      drawLineChart(country, filteredData);
+      drawDailyCasesChart(country, filteredData);
     }
 
     // Update four metric cards
-    function updateCards(country) {
-      const latest = country.data[country.data.length - 1];
+    function updateCards(filteredData) {
+      const latest =
+        filteredData[filteredData.length - 1];
 
       const active =
-        latest.confirmed - latest.deaths - latest.recovered;
+        latest.confirmed -
+        latest.deaths -
+        latest.recovered;
 
       document.getElementById("confirmed").textContent =
         latest.confirmed.toLocaleString();
@@ -154,19 +274,18 @@
     }
 
     // Draw cumulative line chart
-    function drawLineChart(country) {
-      const labels = allDates();
+    function drawLineChart(country, filteredData) {
+      const labels =
+        filteredData.map(row => row.date);
 
-      const byDate = {};
+      const confirmed =
+        filteredData.map(row => row.confirmed);
 
-      country.data.forEach(row => {
-        byDate[row.date] = row;
-      });
+      const deaths =
+        filteredData.map(row => row.deaths);
 
-      const series = key =>
-        labels.map(date =>
-          byDate[date] ? byDate[date][key] : null
-        );
+      const recovered =
+        filteredData.map(row => row.recovered);
 
       if (lineChart) {
         lineChart.destroy();
@@ -183,21 +302,23 @@
             datasets: [
               {
                 label: "Confirmed",
-                data: series("confirmed"),
+                data: confirmed,
                 borderColor: "#1f4e79",
                 backgroundColor: "#1f4e79",
                 tension: 0.2
               },
+
               {
                 label: "Deaths",
-                data: series("deaths"),
+                data: deaths,
                 borderColor: "#7a1f3d",
                 backgroundColor: "#7a1f3d",
                 tension: 0.2
               },
+
               {
                 label: "Recovered",
-                data: series("recovered"),
+                data: recovered,
                 borderColor: "#2e7d5b",
                 backgroundColor: "#2e7d5b",
                 tension: 0.2
@@ -221,23 +342,37 @@
     }
 
     // Draw daily new cases bar chart
-    function drawDailyCasesChart(country) {
+    function drawDailyCasesChart(country, filteredData) {
       const dates = [];
       const newCases = [];
 
-      for (let i = 1; i < country.data.length; i++) {
+      // Calculate daily new cases using previous reporting record
+      for (let i = 0; i < country.data.length; i++) {
         const current = country.data[i];
-        const previous = country.data[i - 1];
 
-        dates.push(current.date);
+        if (
+          current.date >= selectedStartDate &&
+          current.date <= selectedEndDate
+        ) {
+          dates.push(current.date);
 
-        const difference =
-          current.confirmed - previous.confirmed;
+          if (i === 0) {
+            newCases.push(null);
+          } else {
+            const previous = country.data[i - 1];
 
-        newCases.push(difference);
+            const difference =
+              current.confirmed - previous.confirmed;
+
+            newCases.push(difference);
+          }
+        }
       }
 
-      console.log("New cases for " + country.country + ":", newCases);
+      console.log(
+        "New cases for " + country.country + ":",
+        newCases
+      );
 
       if (dailyCasesChart) {
         dailyCasesChart.destroy();
@@ -269,6 +404,7 @@
             scales: {
               y: {
                 beginAtZero: true,
+
                 title: {
                   display: true,
                   text: "New confirmed cases"
