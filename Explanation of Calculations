@@ -1,0 +1,45 @@
+ Explanation of Calculations
+
+ 1. Confirmed Cases
+Confirmed cases represent the cumulative number of COVID-19 cases reported for the selected country on the latest reporting date within the selected date range.
+
+ 2. Deaths
+Deaths represent the cumulative number of reported COVID-19 deaths for the selected country on the latest reporting date within the selected date range.
+
+3. Recovered Cases
+Recovered cases represent the cumulative number of reported recoveries for the selected country on the latest reporting date within the selected date range.
+
+ 4. Active Cases
+Active cases are calculated by subtracting the total deaths and recovered cases from the total confirmed cases.
+
+Formula:
+
+Active Cases = Confirmed Cases - Deaths - Recovered Cases
+
+JavaScript:
+javascript
+const active =
+  latest.confirmed -
+  latest.deaths -
+  latest.recovered;
+
+
+ 5. Daily New Confirmed Cases
+Daily new confirmed cases are calculated by subtracting the previous reporting record's cumulative confirmed cases from the current reporting record's cumulative confirmed cases.
+
+Formula:
+
+Daily New Cases = Current Confirmed Cases - Previous Confirmed Cases
+
+JavaScript:
+javascript
+const difference =
+  current.confirmed - previous.confirmed;
+
+
+The calculation uses the previous reporting record, even if it falls outside the selected date range, to ensure the daily new cases calculation remains accurate.
+
+ 6. Date Range Filter
+The date range filter allows users to select a start date and an end date. The selected dates filter the line chart, bar chart, and metric cards.
+
+The metric cards display cumulative figures for the latest available reporting date within the selected period.
